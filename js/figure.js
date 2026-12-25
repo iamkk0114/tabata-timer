@@ -1,0 +1,131 @@
+// 火柴人：把 exercises.js 的姿勢畫成 SVG，並在姿勢之間補間。
+const NS = 'http://www.w3.org/2000/svg';
+const TORSO = 42, NECK = 17, HEAD = 9.5, ARM = 20, LEG = 26, FOOT = 8;
+const rad = (d) => (d * Math.PI) / 180;
+const lerp = (a, b, u) => a + (b - a) * u;
+const lerp2 = (p, q, u) => [lerp(p[0], q[0], u), lerp(p[1], q[1], u)];
+
+// 兩段骨頭的反向運動學；bend = 1 時關節彎向行進方向的左手邊（站姿即往前）
+function joint(root, target, len, bend) {
+  let dx = target[0] - root[0], dy = target[1] - root[1];
+  let dist = Math.hypot(dx, dy) || 0.001;
+  const ux = dx / dist, uy = dy / dist;
+  const reach = Math.min(dist, len * 2);
+  const off = Math.sqrt(Math.max(0, len * len - (reach / 2) ** 2)) * bend;
+  return {
+    mid: [root[0] + (ux * reach) / 2 + uy * off, root[1] + (uy * reach) / 2 - ux * off],
+    end: [root[0] + ux * reach, root[1] + uy * reach],
+  };
+}
+
+function normalise(fig) {
+  const front = fig.view === 'front';
+  return fig.poses.map((p) => ({
+    t: 0, n: 0, sw: 0, d: 0.6, toe: front ? [25, 155] : [0, 0], ...p,
+  }));
+}
+
+function mix(p, q, u) {
+  return {
+    h: lerp2(p.h, q.h, u), t: lerp(p.t, q.t, u), n: lerp(p.n, q.n, u), sw: lerp(p.sw, q.sw, u),
+    a: [lerp2(p.a[0], q.a[0], u), lerp2(p.a[1], q.a[1], u)],
+    f: [lerp2(p.f[0], q.f[0], u), lerp2(p.f[1], q.f[1], u)],
+    toe: [lerp(p.toe[0], q.toe[0], u), lerp(p.toe[1], q.toe[1], u)],
+  };
+}
+
+function ease(u, fromVia, toVia) {
+  if (toVia && fromVia) return u;
+  if (toVia) return u * u;
+  if (fromVia) return 1 - (1 - u) * (1 - u);
+  return u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+}
+
+const el = (name, attrs, parent) => {
+  const n = document.createElementNS(NS, name);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  parent?.append(n);
+  return n;
+};
+const pts = (...ps) => ps.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+
+export function createFigure(exercise, { animate = false, wideGround = false } = {}) {
+  const fig = exercise.fig;
+  const svg = el('svg', { class: 'figure', 'aria-hidden': 'true' });
+  const front = fig.view === 'front';
+  const poses = normalise(fig);
+
+  el('line', { class: 'figure-ground', x1: wideGround ? -2000 : 0, x2: wideGround ? 2200 : 200, y1: 144.5, y2: 144.5 }, svg);
+  if (fig.wall) el('line', { class: 'figure-ground', x1: fig.wall - 5, x2: fig.wall - 5, y1: 20, y2: 144 }, svg);
+
+  const far = el('g', { class: front ? '' : 'figure-far' }, svg);
+  const near = el('g', {}, svg);
+  const line = (g) => el('polyline', {}, g);
+  const leg = [line(near), line(far)];
+  const arm = [line(near), line(far)];
+  const torso = line(near);
+  const head = el('circle', { r: HEAD, class: 'figure-head' }, near);
+
+  const box = { x0: Infinity, x1: -Infinity, y0: Infinity };
+  const seen = (...ps) => ps.forEach(([x, y]) => {
+    box.x0 = Math.min(box.x0, x); box.x1 = Math.max(box.x1, x); box.y0 = Math.min(box.y0, y);
+  });
+
+  function draw(p, measure) {
+    const s = Math.sin(rad(p.t)), c = Math.cos(rad(p.t));
+    const chest = [p.h[0] + TORSO * s, p.h[1] - TORSO * c];
+    const hs = Math.sin(rad(p.t + p.n)), hc = Math.cos(rad(p.t + p.n));
+    head.setAttribute('cx', (chest[0] + NECK * hs).toFixed(1));
+    head.setAttribute('cy', (chest[1] - NECK * hc).toFixed(1));
+    if (measure) seen([chest[0] + NECK * hs - HEAD, chest[1] - NECK * hc - HEAD], [chest[0] + NECK * hs + HEAD, chest[1]]);
+    const sw = front ? 10 : p.sw, hw = front ? 5 : 0;
+    const shoulders = [], hips = [];
+    for (const i of [0, 1]) {
+      const side = i ? -1 : 1;
+      const sh = (shoulders[i] = [chest[0] + side * sw * c, chest[1] + side * sw * s]);
+      const hip = (hips[i] = [p.h[0] + side * hw, p.h[1]]);
+      // 正面：膝蓋與手肘朝外；側面：膝蓋朝前、手肘朝後
+      const k = joint(hip, p.f[i], LEG, front ? side : 1);
+      const down = p.a[i][1] >= sh[1];
+      const e = joint(sh, p.a[i], ARM, front ? (down ? side : -side) : -1);
+      if (measure) seen(k.mid, k.end, e.mid, e.end);
+      const ta = rad(p.toe[i]);
+      const len = front ? 6 : FOOT;
+      leg[i].setAttribute('points', pts(hip, k.mid, k.end, [k.end[0] + len * Math.cos(ta), k.end[1] + len * Math.sin(ta)]));
+      arm[i].setAttribute('points', pts(sh, e.mid, e.end));
+    }
+    torso.setAttribute('points', front
+      ? pts(shoulders[0], shoulders[1], chest, p.h, hips[0], hips[1])
+      : p.sw ? pts(shoulders[0], shoulders[1], chest, p.h) : pts(chest, p.h));
+  }
+
+  // 裁到動作實際用到的範圍：躺著的動作不會縮在角落。大圖連左右也裁。
+  for (const p of poses) draw(p, true);
+  const top = Math.min(box.y0 - 6, 60);
+  const half = wideGround ? Math.max(45, (box.x1 - box.x0) / 2 + 12) : 100;
+  const mid = wideGround ? (box.x0 + box.x1) / 2 : 100;
+  svg.setAttribute('viewBox', `${(mid - half).toFixed(1)} ${top.toFixed(1)} ${(half * 2).toFixed(1)} ${(148 - top).toFixed(1)}`);
+
+  const still = Math.max(0, poses.findIndex((p) => p.still));
+  draw(poses[still]);
+
+  let raf = 0;
+  if (animate) {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    const total = poses.reduce((x, p) => x + p.d, 0);
+    const t0 = performance.now();
+    const frame = (now) => {
+      raf = requestAnimationFrame(frame);
+      if (!svg.isConnected) return;
+      const slow = reduce.matches;
+      let t = ((now - t0) / 1000 / (slow ? 2 : 1)) % total;
+      let i = 0;
+      while (t >= poses[i].d && i < poses.length - 1) t -= poses[i++].d;
+      const p = poses[i], q = poses[(i + 1) % poses.length];
+      // 減少動態：只切換姿勢，不補間
+      draw(slow ? p : mix(p, q, ease(Math.min(1, t / p.d), p.via, q.via)));
+    };
+    raf = requestAnimationFrame(frame);
+  }
+  return { svg, draw, poses, stop: () => cancelAnimationFrame(raf) };
+}

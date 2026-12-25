@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "TABATA 計時器",
+  "short_name": "TABATA",
+  "description": "自訂套餐的 TABATA 間歇計時器，附動作解說，可離線使用。",
+  "lang": "zh-Hant-TW",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1D4F91",
+  "theme_color": "#1D4F91",
+  "categories": ["fitness", "health"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

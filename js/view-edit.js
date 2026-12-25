@@ -1,0 +1,160 @@
+import { h, icon, back, refresh, toast, announce, openDialog } from './dom.js';
+import * as store from './store.js';
+import { GROUPS } from './exercises.js';
+import { LIMITS, clampField, totalSeconds, formatTime } from './engine.js';
+import { rhythm, topBar, thumb, showExercise } from './parts.js';
+
+function stepper(plan, field, label, unit, onChange) {
+  const { min, max, step } = LIMITS[field];
+  const id = `f-${field}`;
+  const input = h('input', { id, type: 'text', inputmode: 'numeric', autocomplete: 'off', value: plan[field] });
+  const set = (v) => {
+    plan[field] = clampField(field, v);
+    input.value = plan[field];
+    minus.disabled = plan[field] <= min;
+    plus.disabled = plan[field] >= max;
+    onChange();
+  };
+  const minus = h('button', { type: 'button', 'aria-label': `${label}減少`, onclick: () => set(plan[field] - step) }, '−');
+  const plus = h('button', { type: 'button', 'aria-label': `${label}增加`, onclick: () => set(plan[field] + step) }, '+');
+  // 打到一半不要動使用者的字，離開欄位才校正；空白就還原
+  input.addEventListener('change', () => set(/^\s*\d+\s*$/.test(input.value) ? input.value : plan[field]));
+  input.addEventListener('focus', () => input.select());
+  minus.disabled = plan[field] <= min;
+  plus.disabled = plan[field] >= max;
+  return h('div', { class: 'field' }, h('label', { for: id }, label), h('div', { class: 'stepper' }, minus, input, h('span', { class: 'unit' }, unit), plus));
+}
+
+function groupedMoves(render) {
+  const all = store.allExercises();
+  const groups = [...GROUPS.map((g) => [g, all.filter((x) => x.group === g)]), ['自訂', all.filter((x) => x.custom)]];
+  return groups.filter(([, xs]) => xs.length).map(([g, xs]) => h('section', { class: 'group' }, h('h2', null, g), h('ul', { class: 'moves' }, xs.map((x) => h('li', null, render(x))))));
+}
+
+function pickMoves(plan, onAdd) {
+  openDialog('加入動作', (close) => {
+    const count = h('p', { class: 'pick-count', role: 'status' }, '點一下就加入，可以重複加。');
+    let n = 0;
+    return [count,
+      groupedMoves((x) => h('button', { type: 'button', class: 'move', 'aria-label': `加入 ${x.name}`, onclick: () => {
+        plan.items.push(x.id);
+        store.save();
+        onAdd(x.id);
+        count.textContent = `已加入 ${++n} 個，最後一個是${x.name}。`;
+      } }, thumb(x).svg, h('span', null, x.name), h('span', { class: 'add', 'aria-hidden': 'true' }, '+'))),
+      h('div', { class: 'dialog-foot' }, h('button', { type: 'button', class: 'btn-main wide', onclick: close }, '選好了'))];
+  });
+}
+
+export function editView(id) {
+  const plan = store.getPlan(id);
+  if (!plan) return null;
+  const total = h('span', { class: 'time' });
+  const strip = h('div');
+  const list = h('ol', { class: 'edit-list' });
+  const empty = h('p', { class: 'empty' }, '還沒有動作。');
+
+  const update = () => {
+    store.save();
+    total.textContent = formatTime(totalSeconds(plan));
+    strip.replaceChildren(rhythm(plan).el);
+    empty.hidden = plan.items.length > 0;
+    [...list.children].forEach((li, i) => {
+      li.querySelector('.go-up').disabled = i === 0;
+      li.querySelector('.go-down').disabled = i === list.children.length - 1;
+    });
+  };
+
+  const row = (exId) => {
+    const ex = store.getExercise(exId);
+    const at = () => [...list.children].indexOf(li);
+    const move = (step, e) => {
+      const i = at(), j = i + step;
+      const [x] = plan.items.splice(i, 1);
+      plan.items.splice(j, 0, x);
+      // 移動既有節點，不重建，焦點和捲動位置才不會跑掉
+      const apply = () => { list.insertBefore(li, step > 0 ? li.nextElementSibling.nextElementSibling : li.previousElementSibling); update(); };
+      const btn = e.currentTarget;
+      const done = () => (btn.disabled ? li.querySelector('button:not(:disabled)') : btn).focus();
+      if (list.startViewTransition) list.startViewTransition(apply).updateCallbackDone.then(done);
+      else { apply(); done(); }
+      announce(`${ex.name}移到第 ${j + 1} 個`);
+    };
+    const li = h('li', null,
+      h('button', { type: 'button', class: 'move', onclick: () => showExercise(ex) }, thumb(ex).svg, h('span', null, ex.name)),
+      h('button', { type: 'button', class: 'btn-icon go-up', 'aria-label': `${ex.name}往上移`, onclick: (e) => move(-1, e) }, icon('up')),
+      h('button', { type: 'button', class: 'btn-icon go-down', 'aria-label': `${ex.name}往下移`, onclick: (e) => move(1, e) }, icon('down')),
+      h('button', { type: 'button', class: 'btn-icon', 'aria-label': `移除${ex.name}`, onclick: () => {
+        const i = at();
+        plan.items.splice(i, 1);
+        li.remove();
+        update();
+        toast(`已移除${ex.name}`, { label: '復原', run: () => {
+          plan.items.splice(i, 0, exId);
+          list.insertBefore(li, list.children[i] ?? null);
+          update();
+        } });
+      } }, icon('close')));
+    return li;
+  };
+  list.append(...plan.items.map(row));
+
+  const el = h('main', { class: 'page has-dock' },
+    topBar('編輯套餐'),
+    h('div', { class: 'field name' }, h('label', { for: 'plan-name' }, '名稱'),
+      h('input', { id: 'plan-name', type: 'text', maxlength: 30, autocomplete: 'off', placeholder: '例如：早晨 4 分鐘', value: plan.name,
+        oninput: (e) => { plan.name = e.target.value; store.save(); } })),
+    h('section', { class: 'fields' },
+      stepper(plan, 'work', '運動', '秒', update),
+      stepper(plan, 'rest', '休息', '秒', update),
+      stepper(plan, 'rounds', '循環', '輪', update),
+      stepper(plan, 'roundRest', '輪間休息', '秒', update),
+      stepper(plan, 'prep', '開始前準備', '秒', update)),
+    h('section', null, h('h2', null, '動作順序'), empty, list,
+      h('button', { type: 'button', class: 'btn-line wide', onclick: () => pickMoves(plan, (x) => { list.append(row(x)); update(); }) }, '加入動作')),
+    h('div', { class: 'dock edit-dock' },
+      h('div', { class: 'dock-total' }, h('span', null, '總長'), total, strip),
+      h('button', { type: 'button', class: 'btn-main', onclick: back }, '完成')));
+  update();
+  return { el, title: '編輯套餐', destroy() {
+    // 新增後什麼都沒填就離開，不留下空套餐
+    if (!plan.items.length && !plan.name.trim() && store.getPlan(plan.id)) store.removePlan(plan);
+  } };
+}
+
+function editCustom(ex) {
+  openDialog(ex ? '編輯動作' : '新增動作', (close) => {
+    const name = h('input', { id: 'm-name', type: 'text', required: true, maxlength: 20, autocomplete: 'off', value: ex?.name ?? '' });
+    const tips = h('textarea', { id: 'm-tips', rows: 4, maxlength: 300, value: ex?.tips.join('\n') ?? '' });
+    const mistake = h('input', { id: 'm-mistake', type: 'text', maxlength: 80, autocomplete: 'off', value: ex?.mistake ?? '' });
+    return h('form', { class: 'form', onsubmit: (e) => {
+      e.preventDefault();
+      name.setCustomValidity(name.value.trim() ? '' : '請填動作名稱');
+      if (!name.reportValidity()) return;
+      store.saveCustom({ id: ex?.id, name: name.value.trim(), tips: tips.value.split('\n').map((t) => t.trim()).filter(Boolean), mistake: mistake.value.trim() });
+      close();
+      refresh();
+      toast('已儲存動作');
+    }, oninput: () => name.setCustomValidity('') },
+    h('div', { class: 'field' }, h('label', { for: 'm-name' }, '名稱'), name),
+    h('div', { class: 'field' }, h('label', { for: 'm-tips' }, '要領，一行一句'), tips),
+    h('div', { class: 'field' }, h('label', { for: 'm-mistake' }, '常見錯誤'), mistake),
+    h('button', { type: 'submit', class: 'btn-main wide' }, '儲存動作'));
+  }, { closedby: 'closerequest' });
+}
+
+export function movesView() {
+  const open = (x) => showExercise(x, (close) => x.custom ? h('div', { class: 'row' },
+    h('button', { type: 'button', class: 'btn-line', onclick: () => { close(); editCustom(x); } }, '編輯'),
+    h('button', { type: 'button', class: 'btn-line', onclick: () => {
+      close();
+      const undo = store.removeCustom(x);
+      refresh();
+      toast(`已刪除「${x.name}」，用到它的套餐也拿掉了`, { label: '復原', run: () => { undo(); refresh(); } });
+    } }, '刪除')) : []);
+  const el = h('main', { class: 'page' }, topBar('動作庫'),
+    groupedMoves((x) => h('button', { type: 'button', class: 'move', onclick: () => open(x) }, thumb(x).svg,
+      h('span', null, x.name, x.low && h('small', null, '低衝擊')))),
+    h('button', { type: 'button', class: 'btn-line wide', onclick: () => editCustom() }, '新增自己的動作'));
+  return { el, title: '動作庫' };
+}

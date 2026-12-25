@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { BUILTIN, GROUPS } from '../js/exercises.js';
+import { samplePlans, sanitise } from '../js/store.js';
+import { render } from '../tools/build-sw.mjs';
+
+test('每個內建動作都有說明和姿勢', () => {
+  assert.equal(new Set(BUILTIN.map((x) => x.id)).size, BUILTIN.length);
+  for (const x of BUILTIN) {
+    assert.ok(GROUPS.includes(x.group), x.id);
+    assert.ok(x.tips.length >= 2 && x.mistake && x.fig.poses.length >= 2, x.id);
+  }
+});
+test('範例套餐的動作都存在', () => {
+  const ids = new Set(BUILTIN.map((x) => x.id));
+  for (const p of samplePlans()) for (const i of p.items) assert.ok(ids.has(i), i);
+});
+test('存壞的資料會補回預設，不會拋錯', () => {
+  assert.deepEqual(sanitise(null).plans, []);
+  const [p] = sanitise({ plans: [{ id: 'x', work: 'abc', rounds: 999, items: ['squat', '不存在'] }, null, 5] }).plans;
+  assert.equal(p.work, 5);
+  assert.equal(p.rounds, 20);
+  assert.equal(p.rest, 10);
+  assert.deepEqual(p.items, ['squat']);
+});
+test('sw.js 是最新的（不是的話跑 npm run build）', () => {
+  assert.equal(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), render());
+});
