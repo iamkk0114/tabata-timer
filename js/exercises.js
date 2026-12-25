@@ -25,8 +25,9 @@ const plank = { h: [100.6, 113], t: 69.8, a: [[140, 138], [140, 138]], f: [[52, 
 const squatDown = { h: [84, 112], t: 35, a: [[146, 78], [146, 78]], f: [[100, 138], [100, 138]] };
 
 export const GROUPS = ['全身', '下肢', '上肢', '核心'];
+export const GEARS = ['徒手', '壺鈴', '單啞鈴', '雙啞鈴'];
 
-export const BUILTIN = [
+const BODYWEIGHT = [
   {
     id: 'jumping-jack', name: '開合跳', group: '全身',
     tips: ['雙腳跳開比肩膀寬，雙手同時舉過頭。', '用前腳掌輕輕落地，膝蓋保持微彎。'],
@@ -266,3 +267,216 @@ export const BUILTIN = [
   },
 ];
 
+// 需要器材的動作。load.kind：kb 壺鈴、db 啞鈴；load.hands：哪幾隻手拿著（雙手共握一個寫 [0]）
+// 姿勢多三個欄位：g 器材方向（壺鈴預設 90 朝下，啞鈴預設 0 水平）；gl 啞鈴半長（0 是從端面看）；e 手肘方向
+const KB = { kind: 'kb', hands: [0] };
+const DB1 = { kind: 'db', hands: [0] };
+const DB2 = { kind: 'db', hands: [0, 1] };
+const both = (x, y) => [[x, y], [x, y]];
+const pair = (x, y, dx = 5) => [[x, y], [x + dx, y]]; // 遠側手錯開一點，看得出是兩個
+const FEET = both(100, 138);
+const LIE = { h: [100, 135], t: -90, f: both(132, 138) };
+
+const LOADED = [
+  // 壺鈴
+  {
+    id: 'kb-swing', name: '壺鈴擺盪', group: '全身', gear: '壺鈴',
+    tips: ['屁股往後推、背打直，壺鈴從兩腿間往後帶。', '用力把髖部往前頂，讓壺鈴自己盪到胸口高度。', '手臂只負責抓住，不要用手抬。'],
+    mistake: '變成深蹲加前平舉，或下擺時駝背。',
+    fig: { load: KB, poses: (() => {
+      const mid = { h: [92, 91], t: 28, a: both(122, 92), f: FEET, g: 75, d: 0.3, via: true };
+      return [
+        { h: [80, 97], t: 62, a: both(92, 108), f: FEET, g: 129, d: 0.35 }, mid,
+        { h: [100, 87], a: both(139, 52), f: FEET, g: 10, d: 0.35, still: true }, mid,
+      ];
+    })() },
+  },
+  {
+    id: 'kb-clean-press', name: '壺鈴上膊推舉', group: '全身', gear: '壺鈴',
+    tips: ['髖部發力把壺鈴帶到肩前，手肘貼近身體。', '站穩、收緊腹部，再往上推到手臂伸直。', '時間過半換手。'],
+    mistake: '壺鈴繞大圈甩上來，砸到前臂。',
+    fig: { load: KB, poses: (() => {
+      const rack = { h: [100, 87], a: [[113, 50], [90, 81]], f: FEET, g: 60, d: 0.5 };
+      return [
+        { h: [84, 100], t: 45, a: [[113, 109], [96, 100]], f: FEET, d: 0.5 }, rack,
+        { h: [100, 87], a: [[110, 6], [90, 81]], f: FEET, g: 40, d: 0.5, still: true }, rack,
+      ];
+    })() },
+  },
+  {
+    id: 'goblet-squat', name: '高腳杯深蹲', group: '下肢', gear: '壺鈴', low: true,
+    tips: ['雙手捧住壺鈴，貼近胸口。', '往下蹲，手肘落在兩膝內側。', '腳跟踩穩，胸口保持朝前。'],
+    mistake: '壺鈴離身體太遠，上身被往前拉。',
+    fig: { load: KB, poses: [
+      { h: [100, 87], a: both(115, 57), f: FEET, d: 0.9 },
+      { h: [84, 112], t: 22, a: both(116, 82), f: FEET, d: 0.8, still: true },
+    ] },
+  },
+  {
+    id: 'kb-deadlift', name: '壺鈴硬舉', group: '下肢', gear: '壺鈴', low: true,
+    tips: ['壺鈴放在兩腳中間，屁股往後坐去抓。', '背打直，腳踩地站起來，頂端夾緊臀部。', '放下時一樣先把屁股往後推。'],
+    mistake: '彎腰駝背，用下背把重量拉起來。',
+    fig: { load: KB, poses: [
+      { h: [100, 87], a: both(108, 83), f: FEET, d: 0.8 },
+      { h: [80, 104], t: 52, a: both(115, 116), f: FEET, d: 0.8, still: true },
+    ] },
+  },
+  {
+    id: 'kb-halo', name: '壺鈴繞頭', group: '上肢', gear: '壺鈴', low: true,
+    tips: ['雙手倒握壺鈴，貼近頭部慢慢繞一圈。', '腹部收緊，身體不要跟著晃。', '時間過半換方向。'],
+    mistake: '用太重的壺鈴，或為了閃壺鈴一直動頭。',
+    fig: { view: 'front', load: KB, poses: Array.from({ length: 8 }, (_, i) => {
+      const r = (i * Math.PI) / 4;
+      const x = 100 + 28 * Math.sin(r), y = 40 + 22 * Math.cos(r);
+      return { h: [100, 87], a: both(x, y), f: [[112, 138], [88, 138]], g: -90, d: 0.32, via: true, still: i === 1 };
+    }) },
+  },
+  {
+    id: 'suitcase-march', name: '單手提壺鈴踏步', group: '核心', gear: '壺鈴', low: true,
+    tips: ['單手提壺鈴，像提行李一樣站直。', '原地慢慢踏步，身體不要往任何一邊倒。', '時間過半換手。'],
+    mistake: '肩膀被拉低，身體歪向一側。',
+    fig: { load: KB, poses: (() => {
+      const base = { h: [100, 87], a: [[102, 84], [92, 82]], f: FEET, d: 0.35 };
+      const lift = { ...base, f: [[116, 118], [100, 138]], toe: [15, 0], d: 0.55 };
+      return [base, { ...lift, still: true }, base, { ...lift, f: [[100, 138], [116, 118]], toe: [0, 15] }];
+    })() },
+  },
+
+  // 單啞鈴
+  {
+    id: 'db-snatch', name: '單手啞鈴抓舉', group: '全身', gear: '單啞鈴',
+    tips: ['屁股往後坐、背打直，啞鈴在兩腳中間。', '腿和髖發力，啞鈴貼著身體一路往上到頭頂。', '時間過半換手。'],
+    mistake: '只靠手臂拉，或啞鈴離身體太遠。',
+    fig: { load: DB1, poses: (() => {
+      const mid = { h: [98, 88], t: 5, a: [[118, 62], [88, 80]], f: FEET, d: 0.3, via: true };
+      return [
+        { h: [82, 104], t: 50, a: [[117, 115], [98, 106]], f: FEET, d: 0.35 }, mid,
+        { h: [100, 87], a: [[107, 5], [90, 81]], f: FEET, d: 0.6, still: true }, { ...mid, d: 0.4 },
+      ];
+    })() },
+  },
+  {
+    id: 'db-one-arm-row', name: '單手划船', group: '上肢', gear: '單啞鈴', low: true,
+    tips: ['一腳在前，空的那隻手撐在前腳膝蓋上。', '背打直，手肘往後拉到腰側。', '時間過半換手。'],
+    mistake: '轉動身體把啞鈴甩上來。',
+    fig: { load: DB1, poses: (() => {
+      const base = { h: [92, 98], t: 62, f: [[74, 136], [116, 138]], toe: [15, 0] };
+      return [{ ...base, a: [[129, 116], [115, 109]], d: 0.7 }, { ...base, a: [[113, 95], [115, 109]], d: 0.6, still: true }];
+    })() },
+  },
+  {
+    id: 'db-one-arm-press', name: '單手肩推', group: '上肢', gear: '單啞鈴', low: true,
+    tips: ['啞鈴從肩膀旁邊往上推到手臂伸直。', '收緊腹部和臀部，身體保持正中。', '時間過半換手。'],
+    mistake: '腰往後仰，或身體歪向另一邊。',
+    fig: { view: 'front', load: DB1, poses: (() => {
+      const base = { h: [100, 87], f: [[112, 138], [88, 138]] };
+      return [{ ...base, a: [[124, 37], [87, 82]], d: 0.7 }, { ...base, a: [[114, 6], [87, 82]], d: 0.7, still: true }];
+    })() },
+  },
+  {
+    id: 'db-triceps', name: '過頭三頭伸展', group: '上肢', gear: '單啞鈴', low: true,
+    tips: ['雙手托住啞鈴一端，舉到頭頂。', '上臂不動，只彎手肘，把啞鈴放到腦後再推直。'],
+    mistake: '手肘往外打開，或腰往後拱。',
+    fig: { load: DB1, poses: [
+      { h: [100, 87], n: 28, a: both(98, 6), f: FEET, g: 90, d: 0.8 },
+      { h: [100, 87], n: 28, a: both(79, 37), f: FEET, g: 90, d: 0.8, still: true },
+    ] },
+  },
+  {
+    id: 'db-russian-twist', name: '啞鈴俄羅斯轉體', group: '核心', gear: '單啞鈴', low: true,
+    tips: ['坐姿微微後仰，雙手抱住啞鈴。', '轉動胸口，把啞鈴帶到身體兩側。', '太難就讓腳跟著地。'],
+    mistake: '駝背，或只有手在甩。',
+    fig: { load: DB1, poses: [
+      { h: [92, 134], t: -32, a: both(90, 124), f: both(134, 126), toe: [-30, -30], sw: 6, d: 0.65, still: true },
+      { h: [92, 134], t: -32, a: both(106, 106), f: both(134, 126), toe: [-30, -30], sw: -6, d: 0.65 },
+    ] },
+  },
+  {
+    id: 'db-woodchop', name: '啞鈴伐木', group: '核心', gear: '單啞鈴', low: true,
+    tips: ['雙手握啞鈴，從一側頭上斜斜帶到另一側膝蓋外。', '往下時膝蓋微彎，身體和髖部一起轉。', '時間過半換邊。'],
+    mistake: '腰硬扭，腳和髖部卻沒跟著轉。',
+    fig: { view: 'front', load: DB1, poses: [
+      { h: [100, 88], t: 8, a: both(124, 15), f: [[120, 138], [80, 138]], g: -45, d: 0.6, still: true },
+      { h: [100, 102], t: -30, a: both(68, 100), f: [[120, 138], [80, 138]], g: -45, d: 0.7 },
+    ] },
+  },
+
+  // 雙啞鈴
+  {
+    id: 'db-thruster', name: '火箭推', group: '全身', gear: '雙啞鈴',
+    tips: ['啞鈴放在肩膀上，往下深蹲。', '站起來的同時，借腿的力量把啞鈴推過頭。', '放回肩膀，直接接下一次。'],
+    mistake: '蹲和推分成兩段，全靠肩膀硬推。',
+    fig: { load: DB2, poses: [
+      { h: [84, 112], t: 20, a: pair(111, 75), f: FEET, d: 0.6 },
+      { h: [100, 87], a: pair(104, 6, 8), f: FEET, d: 0.7, still: true },
+    ] },
+  },
+  {
+    id: 'db-rdl', name: '羅馬尼亞硬舉', group: '下肢', gear: '雙啞鈴', low: true,
+    tips: ['膝蓋微彎固定，屁股往後推。', '啞鈴貼著腿往下，到大腿後側有拉緊的感覺。', '夾緊臀部站直。'],
+    mistake: '駝背，或變成往下蹲。',
+    fig: { load: DB2, poses: [
+      { h: [100, 87], a: pair(106, 83), f: FEET, d: 0.9 },
+      { h: [80, 93], t: 68, a: pair(114, 115), f: FEET, d: 0.8, still: true },
+    ] },
+  },
+  {
+    id: 'db-lunge', name: '啞鈴弓箭步', group: '下肢', gear: '雙啞鈴', low: true,
+    tips: ['雙手提啞鈴垂在身體兩側。', '往前跨一大步，兩膝彎到約 90 度。', '前腳推地站回來，左右輪流。'],
+    mistake: '上身往前倒，被啞鈴帶著走。',
+    fig: { load: DB2, poses: (() => {
+      const up = { h: [100, 87], a: pair(99, 84), f: FEET, d: 0.7 };
+      const l = { h: [98, 112], a: pair(97, 108), f: [[126, 138], [70, 132]], toe: [0, 70], d: 0.8 };
+      return [up, { ...l, still: true }, up, { ...l, f: [l.f[1], l.f[0]], toe: [70, 0] }];
+    })() },
+  },
+  {
+    id: 'db-row', name: '俯身划船', group: '上肢', gear: '雙啞鈴', low: true,
+    tips: ['膝蓋微彎，屁股往後推，上身前傾、背打直。', '手肘往後拉，夾緊肩胛骨，再慢慢放下。'],
+    mistake: '每拉一下就站起來一點。',
+    fig: { load: DB2, poses: [
+      { h: [84, 96], t: 62, a: pair(121, 114), f: FEET, d: 0.7 },
+      { h: [84, 96], t: 62, a: pair(106, 93), f: FEET, d: 0.6, still: true },
+    ] },
+  },
+  {
+    id: 'db-press', name: '雙手肩推', group: '上肢', gear: '雙啞鈴', low: true,
+    tips: ['啞鈴在肩膀兩側，手掌朝前。', '往上推到手臂伸直，再慢慢放回肩膀高度。'],
+    mistake: '腰往後拱，用身體去頂。',
+    fig: { view: 'front', load: DB2, poses: (() => {
+      const base = { h: [100, 87], f: [[112, 138], [88, 138]] };
+      return [{ ...base, a: [[124, 37], [76, 37]], d: 0.7 }, { ...base, a: [[114, 6], [86, 6]], d: 0.7, still: true }];
+    })() },
+  },
+  {
+    id: 'db-curl', name: '二頭彎舉', group: '上肢', gear: '雙啞鈴', low: true,
+    tips: ['手肘固定在身體兩側，把啞鈴彎到肩膀前。', '慢慢放下，手臂伸直再做下一次。'],
+    mistake: '手肘往前跑，或用身體甩。',
+    fig: { load: DB2, poses: (() => {
+      const base = { h: [100, 87], f: FEET };
+      const mid = { ...base, a: pair(119, 68), d: 0.35, via: true };
+      return [{ ...base, a: pair(103, 84), d: 0.35 }, mid, { ...base, a: pair(116, 52), d: 0.4, still: true }, mid];
+    })() },
+  },
+  {
+    id: 'db-lateral-raise', name: '側平舉', group: '上肢', gear: '雙啞鈴', low: true,
+    tips: ['手肘微彎，往兩側抬到肩膀高度就好。', '慢慢放下，不要讓啞鈴直接掉。'],
+    mistake: '聳肩，或用甩的抬上去。',
+    fig: { view: 'front', load: DB2, poses: (() => {
+      const base = { h: [100, 87], f: [[110, 138], [90, 138]], gl: 0 };
+      const mid = { ...base, a: [[138, 71], [62, 71]], d: 0.4, via: true };
+      return [{ ...base, a: [[117, 84], [83, 84]], d: 0.4 }, mid, { ...base, a: [[149, 47], [51, 47]], d: 0.4, still: true }, mid];
+    })() },
+  },
+  {
+    id: 'db-floor-press', name: '地板臥推', group: '上肢', gear: '雙啞鈴', low: true,
+    tips: ['躺著屈膝，啞鈴在胸口正上方。', '慢慢放下到上臂碰地，再往上推直。'],
+    mistake: '手肘重重撞地，或下背拱起來。',
+    fig: { load: DB2, poses: [
+      { ...LIE, a: pair(62, 115), d: 0.8 },
+      { ...LIE, a: pair(59, 96), d: 0.7, still: true },
+    ] },
+  },
+];
+
+export const BUILTIN = [...BODYWEIGHT.map((x) => ({ ...x, gear: '徒手' })), ...LOADED];

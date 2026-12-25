@@ -20,9 +20,17 @@ function joint(root, target, len, bend) {
 
 function normalise(fig) {
   const front = fig.view === 'front';
-  return fig.poses.map((p) => ({
-    t: 0, n: 0, sw: 0, d: 0.6, toe: front ? [25, 155] : [0, 0], ...p,
-  }));
+  return fig.poses.map((p) => {
+    const q = { t: 0, n: 0, sw: 0, d: 0.6, toe: front ? [25, 155] : [0, 0], g: fig.load?.kind === 'kb' ? 90 : 0, gl: 8, ...p };
+    // 手肘方向：側面朝後；正面朝外，手舉過肩時算式的正負相反。
+    // 每個姿勢先算好再補間，手經過肩膀高度時手肘才不會瞬間翻面。
+    const s = Math.sin(rad(q.t)), chestY = q.h[1] - TORSO * Math.cos(rad(q.t));
+    q.e ??= [1, -1].map((side, i) => {
+      if (!front) return -1;
+      return q.a[i][1] >= chestY + side * 10 * s ? side : -side;
+    });
+    return q;
+  });
 }
 
 function mix(p, q, u) {
@@ -30,6 +38,7 @@ function mix(p, q, u) {
     h: lerp2(p.h, q.h, u), t: lerp(p.t, q.t, u), n: lerp(p.n, q.n, u), sw: lerp(p.sw, q.sw, u),
     a: [lerp2(p.a[0], q.a[0], u), lerp2(p.a[1], q.a[1], u)],
     f: [lerp2(p.f[0], q.f[0], u), lerp2(p.f[1], q.f[1], u)],
+    e: [lerp(p.e[0], q.e[0], u), lerp(p.e[1], q.e[1], u)], g: lerp(p.g, q.g, u), gl: lerp(p.gl, q.gl, u),
     toe: [lerp(p.toe[0], q.toe[0], u), lerp(p.toe[1], q.toe[1], u)],
   };
 }
@@ -79,24 +88,41 @@ export function createFigure(exercise, { animate = false, wideGround = false } =
     head.setAttribute('cy', (chest[1] - NECK * hc).toFixed(1));
     if (measure) seen([chest[0] + NECK * hs - HEAD, chest[1] - NECK * hc - HEAD], [chest[0] + NECK * hs + HEAD, chest[1]]);
     const sw = front ? 10 : p.sw, hw = front ? 5 : 0;
-    const shoulders = [], hips = [];
+    const shoulders = [], hips = [], hands = [];
     for (const i of [0, 1]) {
       const side = i ? -1 : 1;
       const sh = (shoulders[i] = [chest[0] + side * sw * c, chest[1] + side * sw * s]);
       const hip = (hips[i] = [p.h[0] + side * hw, p.h[1]]);
       // 正面：膝蓋與手肘朝外；側面：膝蓋朝前、手肘朝後
       const k = joint(hip, p.f[i], LEG, front ? side : 1);
-      const down = p.a[i][1] >= sh[1];
-      const e = joint(sh, p.a[i], ARM, front ? (down ? side : -side) : -1);
+      const e = joint(sh, p.a[i], ARM, p.e[i]);
       if (measure) seen(k.mid, k.end, e.mid, e.end);
       const ta = rad(p.toe[i]);
       const len = front ? 6 : FOOT;
       leg[i].setAttribute('points', pts(hip, k.mid, k.end, [k.end[0] + len * Math.cos(ta), k.end[1] + len * Math.sin(ta)]));
       arm[i].setAttribute('points', pts(sh, e.mid, e.end));
+      hands[i] = e.end;
     }
+    for (const g of gear) drawGear(g, hands, p, measure);
     torso.setAttribute('points', front
       ? pts(shoulders[0], shoulders[1], chest, p.h, hips[0], hips[1])
       : p.sw ? pts(shoulders[0], shoulders[1], chest, p.h) : pts(chest, p.h));
+  }
+
+  // 壺鈴：把手加球體；啞鈴：握把加兩端
+  const kb = fig.load?.kind === 'kb';
+  const gear = (fig.load?.hands ?? []).map((hand) => {
+    const g = el('g', { class: 'figure-gear' }, hand ? far : near);
+    return { hand, bar: el('polyline', {}, g), ends: (kb ? [8] : [5, 5]).map((r) => el('circle', { r }, g)) };
+  });
+
+  function drawGear({ hand, bar, ends }, at, p, measure) {
+    const x = Math.cos(rad(p.g)), y = Math.sin(rad(p.g));
+    const spot = (along, across = 0) => [at[hand][0] + x * along - y * across, at[hand][1] + y * along + x * across];
+    const centres = kb ? [spot(13)] : [spot(p.gl), spot(-p.gl)];
+    bar.setAttribute('points', kb ? pts(spot(11, 5), spot(0, 4), spot(0, -4), spot(11, -5)) : pts(...centres));
+    ends.forEach((c, i) => { c.setAttribute('cx', centres[i][0].toFixed(1)); c.setAttribute('cy', centres[i][1].toFixed(1)); });
+    if (measure) for (const [cx, cy] of centres) seen([cx - 8, cy - 8], [cx + 8, cy]);
   }
 
   // 裁到動作實際用到的範圍：躺著的動作不會縮在角落。大圖連左右也裁。

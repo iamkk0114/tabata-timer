@@ -26,13 +26,19 @@ export function guide(ex) {
 
 export function showExercise(ex, extra = () => []) {
   const pic = thumb(ex, { animate: true, wideGround: true });
-  const dlg = openDialog(ex.name, (close) => [h('div', { class: 'demo' }, pic.svg), guide(ex), extra(close)]);
+  const dlg = openDialog(ex.name, (close) => [h('div', { class: 'demo' }, pic.svg), ex.gear && h('p', { class: 'gear' }, h('b', null, '器材：'), ex.gear), guide(ex), extra(close)]);
   dlg.addEventListener('close', () => pic.stop());
 }
 
 export const topBar = (title, ...actions) => h('header', { class: 'bar' },
   h('button', { type: 'button', class: 'btn-icon', 'aria-label': '返回', onclick: back }, icon('back')),
   h('h1', { tabindex: '-1' }, title), ...actions);
+
+// 名稱底下的小字：器材、低衝擊
+export const moveLabel = (ex) => {
+  const notes = [ex.gear !== '徒手' && ex.gear, ex.low && '低衝擊'].filter(Boolean);
+  return h('span', null, ex.name, notes.length > 0 && h('small', null, notes.join('，')));
+};
 
 export const summary = (p) => {
   const parts = [`${p.items.length} 個動作`, `${p.rounds} 輪`, `運動 ${p.work} 秒`];

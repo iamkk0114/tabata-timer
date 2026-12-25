@@ -1,8 +1,8 @@
 import { h, icon, back, refresh, toast, announce, openDialog } from './dom.js';
 import * as store from './store.js';
-import { GROUPS } from './exercises.js';
+import { GROUPS, GEARS } from './exercises.js';
 import { LIMITS, clampField, totalSeconds, formatTime } from './engine.js';
-import { rhythm, topBar, thumb, showExercise } from './parts.js';
+import { rhythm, topBar, thumb, moveLabel, showExercise } from './parts.js';
 
 function stepper(plan, field, label, unit, onChange) {
   const { min, max, step } = LIMITS[field];
@@ -25,23 +25,40 @@ function stepper(plan, field, label, unit, onChange) {
   return h('div', { class: 'field' }, h('label', { for: id }, label), h('div', { class: 'stepper' }, minus, input, h('span', { class: 'unit' }, unit), plus));
 }
 
-function groupedMoves(render) {
+// 動作清單，附器材篩選。自訂動作沒有器材資料，只在「全部」出現。
+let gearFilter = '全部';
+function moveList(render) {
   const all = store.allExercises();
-  const groups = [...GROUPS.map((g) => [g, all.filter((x) => x.group === g)]), ['自訂', all.filter((x) => x.custom)]];
-  return groups.filter(([, xs]) => xs.length).map(([g, xs]) => h('section', { class: 'group' }, h('h2', null, g), h('ul', { class: 'moves' }, xs.map((x) => h('li', null, render(x))))));
+  const groups = [...GROUPS.map((g) => [g, all.filter((x) => x.group === g)]), ['自訂', all.filter((x) => x.custom)]]
+    .filter(([, xs]) => xs.length)
+    .map(([g, xs]) => {
+      const rows = xs.map((x) => ({ x, el: h('li', null, render(x)) }));
+      return { rows, el: h('section', { class: 'group' }, h('h2', null, g), h('ul', { class: 'moves' }, rows.map((r) => r.el))) };
+    });
+  const apply = () => {
+    for (const { rows, el } of groups) {
+      for (const r of rows) r.el.hidden = gearFilter !== '全部' && r.x.gear !== gearFilter;
+      el.hidden = rows.every((r) => r.el.hidden);
+    }
+  };
+  const filter = h('fieldset', { class: 'filter' }, h('legend', { class: 'visually-hidden' }, '器材'),
+    ['全部', ...GEARS].map((g) => h('label', null,
+      h('input', { type: 'radio', name: 'gear', value: g, checked: g === gearFilter, onchange: (e) => { gearFilter = g; apply(); e.target.closest('.dialog-body')?.scrollTo(0, 0); } }), g)));
+  apply();
+  return { filter, groups: groups.map((g) => g.el) };
 }
 
 function pickMoves(plan, onAdd) {
   openDialog('加入動作', (close) => {
     const count = h('p', { class: 'pick-count', role: 'status' }, '點一下就加入，可以重複加。');
     let n = 0;
-    return [count,
-      groupedMoves((x) => h('button', { type: 'button', class: 'move', 'aria-label': `加入 ${x.name}`, onclick: () => {
+    const { filter, groups } = moveList((x) => h('button', { type: 'button', class: 'move', 'aria-label': `加入 ${x.name}`, onclick: () => {
         plan.items.push(x.id);
         store.save();
         onAdd(x.id);
         count.textContent = `已加入 ${++n} 個，最後一個是${x.name}。`;
-      } }, thumb(x).svg, h('span', null, x.name), h('span', { class: 'add', 'aria-hidden': 'true' }, '+'))),
+      } }, thumb(x).svg, moveLabel(x), h('span', { class: 'add', 'aria-hidden': 'true' }, '+')));
+    return [h('div', { class: 'pick-head' }, count, filter), groups,
       h('div', { class: 'dialog-foot' }, h('button', { type: 'button', class: 'btn-main wide', onclick: close }, '選好了'))];
   });
 }
@@ -152,9 +169,8 @@ export function movesView() {
       refresh();
       toast(`已刪除「${x.name}」，用到它的套餐也拿掉了`, { label: '復原', run: () => { undo(); refresh(); } });
     } }, '刪除')) : []);
-  const el = h('main', { class: 'page' }, topBar('動作庫'),
-    groupedMoves((x) => h('button', { type: 'button', class: 'move', onclick: () => open(x) }, thumb(x).svg,
-      h('span', null, x.name, x.low && h('small', null, '低衝擊')))),
+  const { filter, groups } = moveList((x) => h('button', { type: 'button', class: 'move', onclick: () => open(x) }, thumb(x).svg, moveLabel(x)));
+  const el = h('main', { class: 'page' }, topBar('動作庫'), filter, groups,
     h('button', { type: 'button', class: 'btn-line wide', onclick: () => editCustom() }, '新增自己的動作'));
   return { el, title: '動作庫' };
 }

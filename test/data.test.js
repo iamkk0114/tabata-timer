@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BUILTIN, GROUPS } from '../js/exercises.js';
+import { BUILTIN, GROUPS, GEARS } from '../js/exercises.js';
 import { samplePlans, missingSamples, sanitise } from '../js/store.js';
 import { totalSeconds } from '../js/engine.js';
 import { render } from '../tools/build-sw.mjs';
@@ -10,8 +10,13 @@ test('每個內建動作都有說明和姿勢', () => {
   assert.equal(new Set(BUILTIN.map((x) => x.id)).size, BUILTIN.length);
   for (const x of BUILTIN) {
     assert.ok(GROUPS.includes(x.group), x.id);
+    assert.ok(GEARS.includes(x.gear), x.id);
+    assert.equal(x.gear !== '徒手', Boolean(x.fig.load), x.id); // 有器材就要畫出來
     assert.ok(x.tips.length >= 2 && x.mistake && x.fig.poses.length >= 2, x.id);
   }
+});
+test('各器材的動作數量', () => {
+  assert.deepEqual(GEARS.map((g) => BUILTIN.filter((x) => x.gear === g).length), [25, 6, 6, 8]);
 });
 test('範例套餐的動作都存在', () => {
   const ids = new Set(BUILTIN.map((x) => x.id));

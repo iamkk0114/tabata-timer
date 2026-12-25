@@ -87,7 +87,8 @@ export function runView(id) {
     setTheme(phase.color);
     label.textContent = s.state === 'paused' ? `${phase.label}（已暫停）` : phase.label;
     place.textContent = `動作 ${seg.item + 1} / ${s.moves.length}` + (s.plan.rounds > 1 ? `，第 ${seg.round} / ${s.plan.rounds} 輪` : '');
-    name.textContent = seg.type === 'work' ? ex.name : `${seg.type === 'prep' ? '第一個' : '下一個'}：${ex.name}`;
+    // 太長時在冒號後換行，不要把動作名稱切成兩半
+    name.replaceChildren(...(seg.type === 'work' ? [ex.name] : [seg.type === 'prep' ? '第一個：' : '下一個：', h('span', null, ex.name)]));
     if (shown !== ex) {
       pic?.stop();
       pic = thumb(ex, { animate: true, wideGround: true });
