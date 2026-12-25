@@ -47,7 +47,10 @@ function settings() {
         ? h('button', { type: 'button', class: 'btn-main', onclick: () => { installEvent.prompt(); installEvent = null; close(); } }, '安裝到這台裝置')
         : h('p', null, 'iPhone：用 Safari 開啟，點「分享」，再點「加入主畫面」。Android：用 Chrome 開啟，點右上角選單，再點「安裝應用程式」。')),
     h('button', { type: 'button', class: 'btn-line', onclick: () => {
-      store.data.plans.push(...store.samplePlans()); store.save(); close(); refresh(); toast('已加回 3 個範例套餐');
+      const n = store.restoreSamples();
+      close();
+      refresh();
+      toast(n ? `已加回 ${n} 個範例套餐` : '範例套餐都還在，不用加回');
     } }, '加回範例套餐'),
     h('p', { class: 'note' }, '套餐只存在這台裝置。清除瀏覽器資料會一起刪掉。'),
   ]);

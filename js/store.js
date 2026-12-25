@@ -12,6 +12,8 @@ export const samplePlans = () => [
     items: ['crunch', 'dead-bug', 'russian-twist', 'plank'] },
   { id: uid('p'), name: '低衝擊無跳躍', prep: 10, work: 30, rest: 15, rounds: 1, roundRest: 60,
     items: ['march', 'squat', 'punch', 'glute-bridge', 'side-lunge', 'bird-dog', 'calf-raise', 'wall-sit'] },
+  { id: uid('p'), name: '高強度心肺', prep: 10, work: 20, rest: 10, rounds: 2, roundRest: 60,
+    items: ['jumping-jack', 'jump-squat', 'high-knees', 'burpee', 'skater', 'mountain-climber'] },
 ];
 
 const DEFAULT_SETTINGS = { beep: true, voice: true };
@@ -69,6 +71,16 @@ export function newPlan() {
   data.plans.push(plan);
   save();
   return plan;
+}
+
+// 只補名稱不在清單裡的範例，使用者改過的套餐不動
+export const missingSamples = (plans) => samplePlans().filter((s) => !plans.some((p) => p.name.trim() === s.name));
+
+export function restoreSamples() {
+  const missing = missingSamples(data.plans);
+  data.plans.push(...missing);
+  save();
+  return missing.length;
 }
 
 export function duplicatePlan(plan) {
