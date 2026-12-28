@@ -1,8 +1,8 @@
 import { h, icon, back, refresh, toast, announce, openDialog } from './dom.js';
 import * as store from './store.js';
-import { GROUPS, GEARS } from './exercises.js';
-import { LIMITS, clampField, totalSeconds, formatTime } from './engine.js';
-import { rhythm, topBar, thumb, moveLabel, showExercise } from './parts.js';
+import { GROUPS, FILTERS, matches } from './exercises.js';
+import { LIMITS, clampField, totalSeconds, restUsed, formatTime } from './engine.js';
+import { rhythm, topBar, thumb, moveLabel, itemTime, showExercise } from './parts.js';
 
 function stepper(plan, field, label, unit, onChange) {
   const { min, max, step } = LIMITS[field];
@@ -25,7 +25,7 @@ function stepper(plan, field, label, unit, onChange) {
   return h('div', { class: 'field' }, h('label', { for: id }, label), h('div', { class: 'stepper' }, minus, input, h('span', { class: 'unit' }, unit), plus));
 }
 
-// 動作清單，附器材篩選。自訂動作沒有器材資料，只在「全部」出現。
+// 動作清單，附篩選。自訂動作沒有器材資料，只在「全部」出現。
 let gearFilter = '全部';
 function moveList(render) {
   const all = store.allExercises();
@@ -37,12 +37,12 @@ function moveList(render) {
     });
   const apply = () => {
     for (const { rows, el } of groups) {
-      for (const r of rows) r.el.hidden = gearFilter !== '全部' && r.x.gear !== gearFilter;
+      for (const r of rows) r.el.hidden = !matches(r.x, gearFilter);
       el.hidden = rows.every((r) => r.el.hidden);
     }
   };
-  const filter = h('fieldset', { class: 'filter' }, h('legend', { class: 'visually-hidden' }, '器材'),
-    ['全部', ...GEARS].map((g) => h('label', null,
+  const filter = h('fieldset', { class: 'filter' }, h('legend', { class: 'visually-hidden' }, '篩選動作'),
+    FILTERS.map((g) => h('label', null,
       h('input', { type: 'radio', name: 'gear', value: g, checked: g === gearFilter, onchange: (e) => { gearFilter = g; apply(); e.target.closest('.dialog-body')?.scrollTo(0, 0); } }), g)));
   apply();
   return { filter, groups: groups.map((g) => g.el) };
@@ -53,13 +53,33 @@ function pickMoves(plan, onAdd) {
     const count = h('p', { class: 'pick-count', role: 'status' }, '點一下就加入，可以重複加。');
     let n = 0;
     const { filter, groups } = moveList((x) => h('button', { type: 'button', class: 'move', 'aria-label': `加入 ${x.name}`, onclick: () => {
-        plan.items.push(x.id);
-        store.save();
-        onAdd(x.id);
+        onAdd(store.addItem(plan, x.id));
         count.textContent = `已加入 ${++n} 個，最後一個是${x.name}。`;
       } }, thumb(x).svg, moveLabel(x), h('span', { class: 'add', 'aria-hidden': 'true' }, '+')));
     return [h('div', { class: 'pick-head' }, count, filter), groups,
       h('div', { class: 'dialog-foot' }, h('button', { type: 'button', class: 'btn-main wide', onclick: close }, '選好了'))];
+  });
+}
+
+function editTime(plan, item, ex, update) {
+  openDialog(ex.name, (close) => {
+    const i = plan.items.indexOf(item);
+    const later = plan.items.length - 1 - i;
+    return [
+      stepper(item, 'work', '運動', '秒', update),
+      stepper(item, 'rest', '休息', '秒', update),
+      !restUsed(plan, i) && h('p', { class: 'note' }, plan.rounds > 1
+        ? '這是最後一個動作，做完會接輪間休息，所以這裡的休息秒數不會用到。'
+        : '這是最後一個動作，做完就結束，所以這裡的休息秒數不會用到。'),
+      h('div', { class: 'stack' },
+        later > 0 && h('button', { type: 'button', class: 'btn-line wide', onclick: () => {
+          const undo = store.applyTimeAfter(plan, item);
+          update();
+          close();
+          toast(`後面 ${later} 個動作改成${itemTime(item)}`, { label: '復原', run: () => { undo(); update(); } });
+        } }, '後面的動作也用這個時間'),
+        h('button', { type: 'button', class: 'btn-main wide', onclick: close }, '好了')),
+    ];
   });
 }
 
@@ -69,21 +89,25 @@ export function editView(id) {
   const total = h('span', { class: 'time' });
   const strip = h('div');
   const list = h('ol', { class: 'edit-list' });
-  const empty = h('p', { class: 'empty' }, '還沒有動作。');
+  const empty = h('p', { class: 'empty' }, '還沒有動作。第一個動作預設運動 20 秒、休息 10 秒。');
+  const tip = h('p', { class: 'note' }, '點名稱改秒數，點圖看說明。新加的動作會照抄上一個的秒數。');
 
   const update = () => {
     store.save();
     total.textContent = formatTime(totalSeconds(plan));
     strip.replaceChildren(rhythm(plan).el);
     empty.hidden = plan.items.length > 0;
+    tip.hidden = !plan.items.length;
     [...list.children].forEach((li, i) => {
+      li.querySelector('.set-time small').textContent = itemTime(plan.items[i]);
       li.querySelector('.go-up').disabled = i === 0;
       li.querySelector('.go-down').disabled = i === list.children.length - 1;
     });
   };
 
-  const row = (exId) => {
-    const ex = store.getExercise(exId);
+  const row = (item) => {
+    const ex = store.getExercise(item.id);
+    const time = h('small', null, itemTime(item));
     const at = () => [...list.children].indexOf(li);
     const move = (step, e) => {
       const i = at(), j = i + step;
@@ -98,7 +122,8 @@ export function editView(id) {
       announce(`${ex.name}移到第 ${j + 1} 個`);
     };
     const li = h('li', null,
-      h('button', { type: 'button', class: 'move', onclick: () => showExercise(ex) }, thumb(ex).svg, h('span', null, ex.name)),
+      h('button', { type: 'button', class: 'peek', 'aria-label': `${ex.name}的說明`, onclick: () => showExercise(ex) }, thumb(ex).svg),
+      h('button', { type: 'button', class: 'set-time', onclick: () => editTime(plan, item, ex, update) }, h('span', null, ex.name), time),
       h('button', { type: 'button', class: 'btn-icon go-up', 'aria-label': `${ex.name}往上移`, onclick: (e) => move(-1, e) }, icon('up')),
       h('button', { type: 'button', class: 'btn-icon go-down', 'aria-label': `${ex.name}往下移`, onclick: (e) => move(1, e) }, icon('down')),
       h('button', { type: 'button', class: 'btn-icon', 'aria-label': `移除${ex.name}`, onclick: () => {
@@ -107,7 +132,7 @@ export function editView(id) {
         li.remove();
         update();
         toast(`已移除${ex.name}`, { label: '復原', run: () => {
-          plan.items.splice(i, 0, exId);
+          plan.items.splice(i, 0, item);
           list.insertBefore(li, list.children[i] ?? null);
           update();
         } });
@@ -122,12 +147,10 @@ export function editView(id) {
       h('input', { id: 'plan-name', type: 'text', maxlength: 30, autocomplete: 'off', placeholder: '例如：早晨 4 分鐘', value: plan.name,
         oninput: (e) => { plan.name = e.target.value; store.save(); } })),
     h('section', { class: 'fields' },
-      stepper(plan, 'work', '運動', '秒', update),
-      stepper(plan, 'rest', '休息', '秒', update),
       stepper(plan, 'rounds', '循環', '輪', update),
       stepper(plan, 'roundRest', '輪間休息', '秒', update),
       stepper(plan, 'prep', '開始前準備', '秒', update)),
-    h('section', null, h('h2', null, '動作順序'), empty, list,
+    h('section', null, h('h2', null, '動作和時間'), empty, tip, list,
       h('button', { type: 'button', class: 'btn-line wide', onclick: () => pickMoves(plan, (x) => { list.append(row(x)); update(); }) }, '加入動作')),
     h('div', { class: 'dock edit-dock' },
       h('div', { class: 'dock-total' }, h('span', null, '總長'), total, strip),

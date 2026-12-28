@@ -1,7 +1,7 @@
 import { h, icon, go, refresh, toast, openDialog } from './dom.js';
 import * as store from './store.js';
 import { totalSeconds, formatTime } from './engine.js';
-import { rhythm, summary, topBar, thumb, showExercise } from './parts.js';
+import { rhythm, summary, itemTime, topBar, thumb, showExercise } from './parts.js';
 import { startPlan, resumable } from './view-run.js';
 import { canKeepAwake } from './cues.js';
 
@@ -90,8 +90,8 @@ export function planView(id) {
     topBar(store.planName(plan), h('button', { type: 'button', class: 'btn-text', onclick: () => go(`#/edit/${id}`) }, '編輯')),
     h('div', { class: 'plan-top' }, h('span', { class: 'time big' }, formatTime(totalSeconds(plan))), h('p', null, summary(plan)), rhythm(plan).el),
     h('ol', { class: 'moves' }, plan.items.map((x) => {
-      const ex = store.getExercise(x);
-      return h('li', null, h('button', { type: 'button', class: 'move', onclick: () => showExercise(ex) }, thumb(ex).svg, h('span', null, ex.name)));
+      const ex = store.getExercise(x.id);
+      return h('li', null, h('button', { type: 'button', class: 'move', onclick: () => showExercise(ex) }, thumb(ex).svg, h('span', null, ex.name, h('small', null, itemTime(x)))));
     })),
     h('p', { class: 'note' }, '點動作看說明。覺得疼痛或頭暈就停下來。'),
     h('div', { class: 'dock' }, startButton(plan, 'btn-main wide')));

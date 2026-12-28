@@ -1,19 +1,22 @@
 // 資料只存在這台裝置的 localStorage。
 import { BUILTIN } from './exercises.js';
-import { clampField, LIMITS } from './engine.js';
+import { clampField } from './engine.js';
 
 const KEY = 'tabata-timer:v1';
 const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
+const DEFAULT_TIME = { work: 20, rest: 10 };
+const PLAN_DEFAULTS = { prep: 10, rounds: 1, roundRest: 60 };
+
+const sample = (name, work, rest, ids, over = {}) => (
+  { id: uid('p'), name, ...PLAN_DEFAULTS, ...over, items: ids.map((id) => ({ id, work, rest })) });
+
 export const samplePlans = () => [
-  { id: uid('p'), name: '全身入門', prep: 10, work: 20, rest: 10, rounds: 1, roundRest: 60,
-    items: ['jumping-jack', 'squat', 'knee-push-up', 'high-knees', 'lunge', 'mountain-climber', 'glute-bridge', 'plank'] },
-  { id: uid('p'), name: '核心', prep: 10, work: 20, rest: 10, rounds: 2, roundRest: 30,
-    items: ['crunch', 'dead-bug', 'russian-twist', 'plank'] },
-  { id: uid('p'), name: '低衝擊無跳躍', prep: 10, work: 30, rest: 15, rounds: 1, roundRest: 60,
-    items: ['march', 'squat', 'punch', 'glute-bridge', 'side-lunge', 'bird-dog', 'calf-raise', 'wall-sit'] },
-  { id: uid('p'), name: '高強度心肺', prep: 10, work: 20, rest: 10, rounds: 2, roundRest: 60,
-    items: ['jumping-jack', 'jump-squat', 'high-knees', 'burpee', 'skater', 'mountain-climber'] },
+  sample('全身入門', 20, 10, ['jumping-jack', 'squat', 'knee-push-up', 'high-knees', 'lunge', 'mountain-climber', 'glute-bridge', 'plank']),
+  sample('核心', 20, 10, ['crunch', 'dead-bug', 'russian-twist', 'plank'], { rounds: 2, roundRest: 30 }),
+  sample('低衝擊無跳躍', 30, 15, ['march', 'squat', 'punch', 'glute-bridge', 'side-lunge', 'bird-dog', 'calf-raise', 'wall-sit']),
+  sample('高強度心肺', 20, 10, ['jumping-jack', 'jump-squat', 'high-knees', 'burpee', 'skater', 'mountain-climber'], { rounds: 2 }),
+  sample('睡前伸展', 30, 5, ['cat-cow', 'cobra', 'child-pose', 'low-lunge', 'seated-fold', 'butterfly', 'seated-twist', 'knees-to-chest']),
 ];
 
 const DEFAULT_SETTINGS = { beep: true, voice: true };
@@ -32,9 +35,16 @@ export function sanitise(raw) {
     .filter((p) => p && typeof p.id === 'string')
     .map((p) => {
       const out = { id: p.id, name: typeof p.name === 'string' ? p.name : '' };
-      const fallback = { prep: 10, work: 20, rest: 10, rounds: 1, roundRest: 60 };
-      for (const f of Object.keys(LIMITS)) out[f] = clampField(f, p[f] ?? fallback[f]);
-      out.items = (Array.isArray(p.items) ? p.items : []).filter((id) => known.has(id));
+      for (const f of Object.keys(PLAN_DEFAULTS)) out[f] = clampField(f, p[f] ?? PLAN_DEFAULTS[f]);
+      // 舊版整個套餐共用一組秒數，items 只有動作 id：把那組秒數分給每個動作
+      out.items = (Array.isArray(p.items) ? p.items : [])
+        .map((x) => (typeof x === 'string' ? { id: x } : x))
+        .filter((x) => x && known.has(x.id))
+        .map((x) => ({
+          id: x.id,
+          work: clampField('work', x.work ?? p.work ?? DEFAULT_TIME.work),
+          rest: clampField('rest', x.rest ?? p.rest ?? DEFAULT_TIME.rest),
+        }));
       return out;
     });
   const s = raw?.settings ?? {};
@@ -67,10 +77,28 @@ export const getExercise = (id) => allExercises().find((x) => x.id === id);
 export const getPlan = (id) => data.plans.find((p) => p.id === id);
 
 export function newPlan() {
-  const plan = { id: uid('p'), name: '', prep: 10, work: 20, rest: 10, rounds: 1, roundRest: 60, items: [] };
+  const plan = { id: uid('p'), name: '', ...PLAN_DEFAULTS, items: [] };
   data.plans.push(plan);
   save();
   return plan;
+}
+
+// 新動作照抄上一個動作的時間，之後各自獨立
+export function addItem(plan, id) {
+  const { work, rest } = plan.items.at(-1) ?? DEFAULT_TIME;
+  const item = { id, work, rest };
+  plan.items.push(item);
+  save();
+  return item;
+}
+
+// 把某個動作的時間套到它後面所有動作，回傳「復原」函式
+export function applyTimeAfter(plan, item) {
+  const later = plan.items.slice(plan.items.indexOf(item) + 1);
+  const before = later.map(({ work, rest }) => ({ work, rest }));
+  for (const x of later) Object.assign(x, { work: item.work, rest: item.rest });
+  save();
+  return () => { later.forEach((x, i) => Object.assign(x, before[i])); save(); };
 }
 
 // 只補名稱不在清單裡的範例，使用者改過的套餐不動
@@ -117,7 +145,7 @@ export function saveCustom({ id, name, tips, mistake }) {
 export function removeCustom(ex) {
   const before = { custom: [...data.custom], items: data.plans.map((p) => [p, [...p.items]]) };
   data.custom = data.custom.filter((x) => x !== ex);
-  for (const p of data.plans) p.items = p.items.filter((id) => id !== ex.id);
+  for (const p of data.plans) p.items = p.items.filter((x) => x.id !== ex.id);
   save();
   return () => {
     data.custom = before.custom;

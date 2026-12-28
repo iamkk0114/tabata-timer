@@ -21,7 +21,7 @@ function joint(root, target, len, bend) {
 function normalise(fig) {
   const front = fig.view === 'front';
   return fig.poses.map((p) => {
-    const q = { t: 0, n: 0, sw: 0, d: 0.6, toe: front ? [25, 155] : [0, 0], g: fig.load?.kind === 'kb' ? 90 : 0, gl: 8, ...p };
+    const q = { t: 0, n: 0, b: 0, sw: 0, d: 0.6, toe: front ? [25, 155] : [0, 0], g: fig.load?.kind === 'kb' ? 90 : 0, gl: 8, ...p };
     // 手肘方向：側面朝後；正面朝外，手舉過肩時算式的正負相反。
     // 每個姿勢先算好再補間，手經過肩膀高度時手肘才不會瞬間翻面。
     const s = Math.sin(rad(q.t)), chestY = q.h[1] - TORSO * Math.cos(rad(q.t));
@@ -35,7 +35,7 @@ function normalise(fig) {
 
 function mix(p, q, u) {
   return {
-    h: lerp2(p.h, q.h, u), t: lerp(p.t, q.t, u), n: lerp(p.n, q.n, u), sw: lerp(p.sw, q.sw, u),
+    h: lerp2(p.h, q.h, u), t: lerp(p.t, q.t, u), n: lerp(p.n, q.n, u), b: lerp(p.b, q.b, u), sw: lerp(p.sw, q.sw, u),
     a: [lerp2(p.a[0], q.a[0], u), lerp2(p.a[1], q.a[1], u)],
     f: [lerp2(p.f[0], q.f[0], u), lerp2(p.f[1], q.f[1], u)],
     e: [lerp(p.e[0], q.e[0], u), lerp(p.e[1], q.e[1], u)], g: lerp(p.g, q.g, u), gl: lerp(p.gl, q.gl, u),
@@ -104,9 +104,17 @@ export function createFigure(exercise, { animate = false, wideGround = false } =
       hands[i] = e.end;
     }
     for (const g of gear) drawGear(g, hands, p, measure);
-    torso.setAttribute('points', front
-      ? pts(shoulders[0], shoulders[1], chest, p.h, hips[0], hips[1])
-      : p.sw ? pts(shoulders[0], shoulders[1], chest, p.h) : pts(chest, p.h));
+    // 背部弧度：骨盆到胸口走二次曲線，中段往背側（正值）或腹側（負值）推
+    const spine = [chest];
+    if (p.b) {
+      const mx = (chest[0] + p.h[0]) / 2 - 2 * p.b * c, my = (chest[1] + p.h[1]) / 2 - 2 * p.b * s;
+      for (const u of [0.2, 0.4, 0.6, 0.8]) {
+        const v = 1 - u;
+        spine.push([0, 1].map((k) => v * v * chest[k] + 2 * u * v * [mx, my][k] + u * u * p.h[k]));
+      }
+    }
+    spine.push(p.h);
+    torso.setAttribute('points', pts(...(front || p.sw ? shoulders : []), ...spine, ...(front ? hips : [])));
   }
 
   // 壺鈴：把手加球體；啞鈴：握把加兩端

@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTimeline, totalSeconds, clampField, formatTime, Session } from '../js/engine.js';
+import { buildTimeline, totalSeconds, clampField, formatTime, restUsed, Session } from '../js/engine.js';
 
-const plan = (o = {}) => ({ prep: 10, work: 20, rest: 10, rounds: 1, roundRest: 60, items: ['a', 'b'], ...o });
+// 測試用：work、rest 套到每個動作；items 也可以直接給 { id, work, rest }
+const plan = ({ work = 20, rest = 10, items = ['a', 'b'], ...o } = {}) => ({
+  prep: 10, rounds: 1, roundRest: 60, ...o,
+  items: items.map((x) => (typeof x === 'string' ? { id: x, work, rest } : x)),
+});
 const shape = (p) => buildTimeline(p).map((s) => `${s.type}:${s.item}:${s.round}`);
 const run = (p) => {
   let t = 1e6;
@@ -61,4 +65,14 @@ test('上一個、下一個，暫停中也能用', () => {
   s.prev(); assert.equal(s.seg.item, 0); // 剛開始：回上一個動作
   s.pause(); s.next(); assert.equal(s.state, 'paused'); assert.equal(s.remainingMs, 10000);
   s.next(); s.next(); assert.equal(s.state, 'done');
+});
+
+test('每個動作用自己的秒數，休息接在自己後面', () => {
+  const items = [{ id: 'a', work: 40, rest: 15 }, { id: 'b', work: 20, rest: 0 }, { id: 'c', work: 30, rest: 99 }];
+  const durs = (o) => buildTimeline(plan({ prep: 0, items, ...o })).map((s) => s.dur);
+  assert.deepEqual(durs(), [40, 15, 20, 30]);
+  assert.deepEqual(durs({ rounds: 2, roundRest: 60 }), [40, 15, 20, 30, 60, 40, 15, 20, 30]);
+  assert.deepEqual(durs({ rounds: 2, roundRest: 0 }), [40, 15, 20, 30, 99, 40, 15, 20, 30]);
+  assert.equal(restUsed(plan({ items }), 2), false);
+  assert.equal(restUsed(plan({ items, rounds: 2, roundRest: 0 }), 2), true);
 });

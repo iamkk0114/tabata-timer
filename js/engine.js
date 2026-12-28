@@ -14,6 +14,10 @@ export function clampField(field, value) {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
 }
 
+// 每個動作的休息接在它後面。最後一個動作後面是輪間休息或結束，
+// 所以它自己的休息只有在「還有下一輪、但輪間休息是 0」時才用到。
+export const restUsed = (plan, i) => i < plan.items.length - 1 || (plan.rounds > 1 && plan.roundRest === 0);
+
 // 把套餐攤平成一段一段的時間。最後一個動作後面不再休息。
 export function buildTimeline(plan) {
   const segs = [];
@@ -22,13 +26,13 @@ export function buildTimeline(plan) {
   if (plan.prep > 0) segs.push({ type: 'prep', dur: plan.prep, item: 0, round: 1 });
   for (let round = 1; round <= plan.rounds; round++) {
     for (let item = 0; item < count; item++) {
-      segs.push({ type: 'work', dur: plan.work, item, round });
+      segs.push({ type: 'work', dur: plan.items[item].work, item, round });
       const lastItem = item === count - 1;
       if (lastItem && round === plan.rounds) break;
       const next = lastItem ? { item: 0, round: round + 1 } : { item: item + 1, round };
       // 休息段記的是「下一個動作」，畫面和語音才好預告。
       if (lastItem && plan.roundRest > 0) segs.push({ type: 'roundRest', dur: plan.roundRest, ...next });
-      else if (plan.rest > 0) segs.push({ type: 'rest', dur: plan.rest, ...next });
+      else if (plan.items[item].rest > 0) segs.push({ type: 'rest', dur: plan.items[item].rest, ...next });
     }
   }
   return segs;

@@ -19,7 +19,7 @@ let active = null; // 離開畫面時保留，回來可以接著做
 function makeSession(plan) {
   const snap = structuredClone(plan); // 之後改套餐不影響進行中的這次
   const s = new Session(snap);
-  s.moves = snap.items.map(store.getExercise);
+  s.moves = snap.items.map((x) => store.getExercise(x.id));
   return s;
 }
 

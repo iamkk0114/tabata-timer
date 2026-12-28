@@ -1,7 +1,7 @@
 // 各畫面共用的零件
 import { h, icon, openDialog, back } from './dom.js';
 import { createFigure } from './figure.js';
-import { buildTimeline } from './engine.js';
+import { buildTimeline, restUsed } from './engine.js';
 
 // 整個套餐的節奏：高的是運動，矮的是休息，寬度就是秒數
 export function rhythm(plan) {
@@ -40,8 +40,18 @@ export const moveLabel = (ex) => {
   return h('span', null, ex.name, notes.length > 0 && h('small', null, notes.join('，')));
 };
 
+// 數字前後用不換行空格，小螢幕只會在逗號後換行
+export const itemTime = (x) => `運動\u00a0${x.work}\u00a0秒，${x.rest ? `休息\u00a0${x.rest}\u00a0秒` : '不休息'}`;
+
+const range = (xs) => {
+  const lo = Math.min(...xs), hi = Math.max(...xs);
+  return lo === hi ? `${lo} 秒` : `${lo}–${hi} 秒`;
+};
 export const summary = (p) => {
-  const parts = [`${p.items.length} 個動作`, `${p.rounds} 輪`, `運動 ${p.work} 秒`];
-  if (p.rest) parts.push(`休息 ${p.rest} 秒`);
+  const parts = [`${p.items.length} 個動作`, `${p.rounds} 輪`];
+  if (!p.items.length) return parts.join('，');
+  parts.push(`運動 ${range(p.items.map((x) => x.work))}`);
+  const rests = p.items.filter((_, i) => restUsed(p, i)).map((x) => x.rest);
+  if (rests.some((r) => r > 0)) parts.push(`休息 ${range(rests)}`);
   return parts.join('，');
 };
