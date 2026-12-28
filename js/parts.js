@@ -2,6 +2,7 @@
 import { h, icon, openDialog, back } from './dom.js';
 import { createFigure } from './figure.js';
 import { buildTimeline, restUsed } from './engine.js';
+import { sourcesOf } from './sources.js';
 
 // 整個套餐的節奏：高的是運動，矮的是休息，寬度就是秒數
 export function rhythm(plan) {
@@ -24,9 +25,20 @@ export function guide(ex) {
   ].filter(Boolean);
 }
 
+// 參考來源只放在動作的說明視窗，計時畫面不放連結，免得誤觸離開
+function sources(ex) {
+  const list = sourcesOf(ex.id);
+  return list.length > 0 && h('section', { class: 'sources' },
+    h('h2', null, '參考來源'),
+    h('ul', null, list.map((s) => h('li', null,
+      h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, `${s.org}：`, h('span', { lang: 'en' }, s.title)),
+      s.note && h('small', null, s.note)))),
+    h('p', { class: 'note' }, '說明是參考這些網頁整理的。點了會另開英文網頁，需要連網。'));
+}
+
 export function showExercise(ex, extra = () => []) {
   const pic = thumb(ex, { animate: true, wideGround: true });
-  const dlg = openDialog(ex.name, (close) => [h('div', { class: 'demo' }, pic.svg), ex.gear && h('p', { class: 'gear' }, h('b', null, '器材：'), ex.gear), guide(ex), extra(close)]);
+  const dlg = openDialog(ex.name, (close) => [h('div', { class: 'demo' }, pic.svg), ex.gear && h('p', { class: 'gear' }, h('b', null, '器材：'), ex.gear), guide(ex), sources(ex), extra(close)]);
   dlg.addEventListener('close', () => pic.stop());
 }
 

@@ -1,7 +1,7 @@
 // 由 tools/build-sw.mjs 產生，不要直接改 sw.js。
 // 全部檔案先存好，之後優先用存好的版本，所以離線也能開；新版在下次開啟時生效。
 const PREFIX = 'tabata-timer-';
-const CACHE = PREFIX + 'e2b07fc2804d';
+const CACHE = PREFIX + 'c3920bf34b62';
 const FILES = [
   "./",
   "manifest.webmanifest",
@@ -19,6 +19,7 @@ const FILES = [
   "js/figure.js",
   "js/main.js",
   "js/parts.js",
+  "js/sources.js",
   "js/store.js",
   "js/view-edit.js",
   "js/view-home.js",

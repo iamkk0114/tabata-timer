@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BUILTIN, GROUPS, GEARS, FILTERS, matches } from '../js/exercises.js';
 import { samplePlans, missingSamples, sanitise, addItem, applyTimeAfter } from '../js/store.js';
+import { SOURCES, PAGES, sourcesOf } from '../js/sources.js';
 import { totalSeconds } from '../js/engine.js';
 import { render } from '../tools/build-sw.mjs';
 
@@ -14,6 +15,13 @@ test('每個內建動作都有說明和姿勢', () => {
     assert.equal(x.gear !== '徒手', Boolean(x.fig.load), x.id); // 有器材就要畫出來
     assert.ok(x.tips.length >= 2 && x.mistake && x.fig.poses.length >= 2, x.id);
   }
+});
+test('每個內建動作都有參考來源，沒有多餘的來源', () => {
+  assert.deepEqual(Object.keys(SOURCES).sort(), BUILTIN.map((x) => x.id).sort());
+  for (const x of BUILTIN) for (const s of sourcesOf(x.id)) assert.ok(s.org && s.title && s.url.startsWith('https://'), x.id);
+  const used = new Set(Object.values(SOURCES).flat().map(([key]) => key));
+  assert.deepEqual(Object.keys(PAGES).filter((k) => !used.has(k)), []);
+  assert.equal(new Set(Object.values(PAGES).map((p) => p[2])).size, Object.keys(PAGES).length);
 });
 test('各篩選的動作數量，伸展不混進徒手', () => {
   assert.deepEqual(FILTERS.map((f) => BUILTIN.filter((x) => matches(x, f)).length), [59, 25, 6, 6, 8, 14]);
