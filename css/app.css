@@ -112,6 +112,9 @@ button:disabled { cursor: default; opacity: .4; }
 /* 器材用另一個顏色，才不會和頭、手混在一起 */
 .figure-gear { stroke: var(--gear); stroke-width: 4; }
 .figure-gear circle { fill: var(--gear); stroke: none; }
+.figure-mat { fill: rgb(255 255 255 / .16); stroke: none; }
+.figure-mark { fill: var(--gear); stroke: none; }
+.figure-arrow { stroke: var(--gear); stroke-width: 3; }
 .figure-ground { stroke-width: 2.5; }
 .move .figure-ground, .peek .figure-ground { stroke: none; }
 .figure-letter { display: grid; place-items: center; font-size: 1.75rem; font-weight: 700; aspect-ratio: 5 / 4; border: 2px solid currentColor; border-radius: 50%; width: auto; aspect-ratio: 1; }

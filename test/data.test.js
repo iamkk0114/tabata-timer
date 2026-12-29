@@ -23,8 +23,8 @@ test('每個內建動作都有參考來源，沒有多餘的來源', () => {
   assert.deepEqual(Object.keys(PAGES).filter((k) => !used.has(k)), []);
   assert.equal(new Set(Object.values(PAGES).map((p) => p[2])).size, Object.keys(PAGES).length);
 });
-test('各篩選的動作數量，伸展不混進徒手', () => {
-  assert.deepEqual(FILTERS.map((f) => BUILTIN.filter((x) => matches(x, f)).length), [59, 25, 6, 6, 8, 14]);
+test('各篩選的動作數量，伸展和關節活動不混進徒手', () => {
+  assert.deepEqual(FILTERS.map((f) => BUILTIN.filter((x) => matches(x, f)).length), [73, 25, 6, 6, 8, 14, 14]);
 });
 test('範例套餐的動作都存在', () => {
   const ids = new Set(BUILTIN.map((x) => x.id));
@@ -36,7 +36,7 @@ test('高強度心肺總長 6:50', () => {
 test('加回範例只補缺的，不重複', () => {
   const all = samplePlans();
   assert.deepEqual(missingSamples(all), []);
-  assert.deepEqual(missingSamples(all.slice(0, 3)).map((p) => p.name), ['高強度心肺', '睡前伸展']);
+  assert.deepEqual(missingSamples(all.slice(0, 3)).map((p) => p.name), ['高強度心肺', '睡前伸展', '肩頸腰髖活動']);
 });
 test('存壞的資料會補回預設，不會拋錯', () => {
   assert.deepEqual(sanitise(null).plans, []);

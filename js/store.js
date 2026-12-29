@@ -17,6 +17,7 @@ export const samplePlans = () => [
   sample('低衝擊無跳躍', 30, 15, ['march', 'squat', 'punch', 'glute-bridge', 'side-lunge', 'bird-dog', 'calf-raise', 'wall-sit']),
   sample('高強度心肺', 20, 10, ['jumping-jack', 'jump-squat', 'high-knees', 'burpee', 'skater', 'mountain-climber'], { rounds: 2 }),
   sample('睡前伸展', 30, 5, ['cat-cow', 'cobra', 'child-pose', 'low-lunge', 'seated-fold', 'butterfly', 'seated-twist', 'knees-to-chest']),
+  sample('肩頸腰髖活動', 30, 5, ['neck-turn', 'neck-tilt', 'shoulder-roll', 'wall-angel', 'thread-needle', 'rock-back', 'open-book', 'knee-roll', 'hip-9090', 'figure-four']),
 ];
 
 const DEFAULT_SETTINGS = { beep: true, voice: true };

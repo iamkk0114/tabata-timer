@@ -38,7 +38,9 @@ function sources(ex) {
 
 export function showExercise(ex, extra = () => []) {
   const pic = thumb(ex, { animate: true, wideGround: true });
-  const dlg = openDialog(ex.name, (close) => [h('div', { class: 'demo' }, pic.svg), ex.gear && h('p', { class: 'gear' }, h('b', null, '器材：'), ex.gear), guide(ex), sources(ex), extra(close)]);
+  const dlg = openDialog(ex.name, (close) => [h('div', { class: 'demo' }, pic.svg), ex.gear && h('p', { class: 'gear' }, h('b', null, '器材：'), ex.gear), guide(ex),
+    ex.group === '關節活動' && h('p', { class: 'note' }, '慢慢做，不用做到底。會痛、發麻或頭暈就停。有椎間盤突出、手腳麻或近期受傷，先問醫師或物理治療師。'),
+    sources(ex), extra(close)]);
   dlg.addEventListener('close', () => pic.stop());
 }
 
